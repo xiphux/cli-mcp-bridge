@@ -5,6 +5,7 @@ import {
   configure,
   contentOf,
   harness,
+  namesIn,
   SECRET,
   scratchFile,
   TOKEN,
@@ -38,7 +39,7 @@ test('the CLI gets the arguments, its environment and nothing else', async () =>
   const report = JSON.parse(text);
   assert.equal(isError, false);
   assert.deepEqual(report.argv, ['set', '--data={"amount":-5}', '--', 'a b']);
-  assert.deepEqual(Object.keys(report.env).sort(), [
+  assert.deepEqual(namesIn(report.env), [
     'HOME',
     'PATH',
     'SERVICE_TOKEN',

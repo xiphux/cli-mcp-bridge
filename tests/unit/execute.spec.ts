@@ -6,6 +6,7 @@ import {
   contentOf,
   EMPTY_DIRECTORY,
   FAKE_CLI,
+  namesIn,
   scratchFile,
 } from '../fixtures/setup.ts';
 
@@ -54,11 +55,7 @@ test('arguments, directory and environment arrive as given', async () => {
   assert.deepEqual(report.argv, args);
   assert.equal(report.cwd, EMPTY_DIRECTORY);
   assert.equal(report.stdin, '');
-  assert.deepEqual(Object.keys(report.env).sort(), [
-    'FAKE_FILE',
-    'FAKE_MODE',
-    'PATH',
-  ]);
+  assert.deepEqual(namesIn(report.env), ['FAKE_FILE', 'FAKE_MODE', 'PATH']);
 });
 
 test('output past the limit is counted but not kept', async () => {

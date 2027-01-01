@@ -14,7 +14,8 @@
     "format": "biome check --write",
     "type-check": "tsc",
     "test:unit": "node --test --test-timeout=60000 \"tests/unit/**/*.spec.ts\"",
-    "test:e2e": "node --test --test-timeout=120000 \"tests/e2e/**/*.spec.ts\"",
+    "test:coverage": "node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include-all --test-coverage-lines=98 --test-coverage-branches=93 \"tests/unit/**/*.spec.ts\"",
+    "test:e2e": "node --test --test-timeout=300000 \"tests/e2e/**/*.spec.ts\"",
     "knip": "knip",
     "prepare": "husky"
   },

@@ -9,11 +9,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 /**
- * Builds the image and calls a tool through it, with the restrictions that the
- * documentation recommends. Creates one container and removes only that one.
+ * Calls a tool through the image, with the restrictions that the documentation
+ * recommends. Builds the image first, unless E2E_IMAGE names one. Creates one
+ * container and removes only that one.
  */
 const ROOT = join(import.meta.dirname, '../..');
-const IMAGE = 'cli-mcp-bridge:e2e';
+const { E2E_IMAGE } = process.env;
+const IMAGE = E2E_IMAGE || 'cli-mcp-bridge:e2e';
 const NAME = `cli-mcp-bridge-e2e-${process.pid}`;
 const TOKEN = 'test-bridge-token-0123456789abcdef';
 const SECRET = 'test-service-secret';
@@ -26,7 +28,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'cli-mcp-bridge-e2e-'));
 let client: Client;
 
 before(async () => {
-  await docker('build', '--quiet', '--tag', IMAGE, ROOT);
+  if (!E2E_IMAGE) await docker('build', '--quiet', '--tag', IMAGE, ROOT);
   const config = join(scratch, 'bridge.toml');
   writeFileSync(
     config,

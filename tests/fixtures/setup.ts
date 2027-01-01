@@ -30,6 +30,13 @@ export const ENV = {
   UNRELATED_VARIABLE: 'must not reach the CLI',
 };
 
+/** The names in an environment, without the one Node adds for coverage. */
+export function namesIn(env: object): string[] {
+  return Object.keys(env)
+    .filter((name) => name !== 'NODE_V8_COVERAGE')
+    .sort();
+}
+
 /** A configuration with one CLI, `fake`, and the given tools. */
 export function configure(
   tools: string,
