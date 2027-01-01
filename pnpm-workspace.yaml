@@ -1,0 +1,7 @@
+# Not a monorepo: pnpm reads its settings from this file and ignores a `pnpm`
+# field in package.json without a warning.
+
+# Supply-chain cooldown, in minutes, for everything pnpm resolves, including
+# indirect dependencies. Keep it at or below the shortest wait in the Renovate
+# preset (3 days), or Renovate's own pull requests cannot install.
+minimumReleaseAge: 4320
