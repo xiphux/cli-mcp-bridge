@@ -71,9 +71,6 @@ Run them one at a time.
 
 ## Setup still to do
 
-- GitHub settings: merge commits only, automerge, protected `main` that requires
-  `checks`, read-only workflow token, Dependabot alerts, secret scanning, push
-  protection, and release tags that cannot be moved or deleted
-- Make the package public on GitHub after the first image is published
+- Connect Renovate to the repository
 - At the first release: take `main` and "no release yet" out of the README,
   `docs/deployment.md` and `docs/design.md`
