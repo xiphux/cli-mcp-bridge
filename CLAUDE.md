@@ -13,11 +13,29 @@ design in the same commit and say why.
 
 - `pnpm lint` checks, `pnpm format` writes, with safe lint fixes
 - `pnpm type-check`, `pnpm test:unit`, `pnpm knip`
+- `pnpm test:e2e` builds the image and runs it, and needs Docker
 - One test file: `node --test tests/unit/NAME.spec.ts`
 
 Run them one at a time.
 
+## Layout
+
+- `src/arguments.ts`: the security boundary. Checks definitions at startup and
+  values on every call, and builds the argument array.
+- `src/config.ts`: everything that can stop startup
+- `src/bridge.ts`: one call from start to log line, with `queue.ts`,
+  `execute.ts` and `redact.ts`
+- `src/server.ts`: HTTP, the token and MCP
+- `examples/actual/`: a complete deployment. A test keeps it valid.
+- `tests/fixtures/fake-cli.ts`: what the tests run instead of a real CLI
+
 ## Rules
+
+- `src/` knows no particular CLI or client. What is specific to one belongs in
+  configuration. A test holds this.
+- The bridge checks arguments itself. Do not rely on the MCP SDK or the client
+  to enforce the schema.
+- A new rule in `arguments.ts` needs a test that fails without it.
 
 - This repository is public. Nothing from `*.local.md` may appear in committed
   files, commit messages or test data, and neither may real hostnames,

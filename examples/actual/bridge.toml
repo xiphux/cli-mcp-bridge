@@ -1,0 +1,35 @@
+# Lists the recurring schedules in Actual Budget, and sets the amount of the
+# ones named here.
+
+[server]
+token_env = "BRIDGE_TOKEN"
+
+[[cli]]
+name = "actual"
+command = "actual"
+# Always secret: these values are redacted from output and logs.
+# ACTUAL_SESSION_TOKEN is an API key made in Actual, limited to one budget.
+env_from = ["ACTUAL_SESSION_TOKEN", "ACTUAL_SYNC_ID"]
+# Not secret.
+env = { ACTUAL_SERVER_URL = "https://actual.example:5006", ACTUAL_DATA_DIR = "/cache" }
+
+[[cli.tool]]
+name = "schedules_list"
+description = "List recurring schedules with their IDs, amounts and next dates. Amounts are integer cents; payments are negative."
+args = ["schedules", "list"]
+read_only = true
+
+[[cli.tool]]
+name = "schedule_set_amount"
+description = "Set the amount of one recurring schedule. Changes nothing else about it."
+args = [
+  "schedules",
+  "update",
+  { flag = "--data", json = { amount = "{amount}" } },
+  "--",
+  "{id}",
+]
+# List only schedules that hold a single amount. Setting an amount on one that
+# holds a range ("between") corrupts it, and the CLI reports success.
+params.id = { type = "string", enum = ["00000000-0000-4000-8000-000000000001"], description = "Schedule ID from schedules_list" }
+params.amount = { type = "integer", min = -50000, max = -1, description = "Integer cents, negative for a payment: $84.32 is -8432" }

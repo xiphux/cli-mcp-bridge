@@ -1,0 +1,26 @@
+services:
+  actual-bridge:
+    build: .
+    restart: unless-stopped
+    # Reaps processes that a CLI leaves behind.
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    volumes:
+      - ./bridge.toml:/config/bridge.toml:ro
+      - actual-cache:/cache
+    env_file: .env
+    # No published port: only containers on this network can call the bridge,
+    # at http://actual-bridge:8080/mcp.
+    networks: [client]
+
+networks:
+  # The network that the MCP client's container is already on.
+  client:
+    external: true
+    name: ${CLIENT_NETWORK:?set it in .env}
+
+volumes:
+  actual-cache:

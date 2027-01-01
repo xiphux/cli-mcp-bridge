@@ -1,6 +1,7 @@
 # cli-mcp-bridge: design
 
-Status: draft, 2026-12-31. Nothing here is built yet.
+Status: milestone 1 is built, but not yet tried with a real bill. Milestones 2
+and 3 are not started.
 
 ## Purpose
 
@@ -29,7 +30,7 @@ the matching recurring schedule in Actual Budget before the bill is paid.
 ## Architecture
 
 ```
-GlyphStream ──MCP over HTTP, bearer token──▶ cli-mcp-bridge ──execFile──▶ actual ──▶ Actual server
+GlyphStream ──MCP over HTTP, bearer token──▶ cli-mcp-bridge ──spawn──▶ actual ──▶ Actual server
 ```
 
 TypeScript on Node, using the official MCP SDK. The server is stateless: every
@@ -41,7 +42,7 @@ call spawns one process and returns its output.
 |---|---|
 | Text the model reads (an email) tells it to misuse a tool | One tool per action, typed limits, and approval in the client |
 | A parameter value is parsed as a flag | Argument rules 2 to 4 below |
-| A CLI or one of its dependencies is malicious | Separate container, restricted network, only its own credentials |
+| A CLI or one of its dependencies is malicious | Separate container, only its own credentials, pinned version. Partly accepted, see below |
 | Another host calls the bridge | Bearer token required, no published port |
 | Credentials leak through output | Known secret values are redacted from output and logs |
 
@@ -54,10 +55,20 @@ the model can add a flag.
 convincing fake bill can still propose a wrong amount within the limits, so
 writes should require approval in the client.
 
+**Accepted:** the bridge's network is not restricted, so a malicious CLI release
+could send its credentials anywhere. Limiting the bridge to one destination
+takes an internal network and a forwarder, which is more machinery than a home
+setup needs. Pin the CLI's version, and give it a key that reaches as little as
+possible. Anyone who adds the restriction later should know that `internal: true`
+alone still lets a container reach its host. Docker's
+`com.docker.network.bridge.gateway_mode_ipv4: isolated` closes that.
+
 ## Configuration
 
 TOML, read once at startup. Unknown keys and invalid definitions stop startup.
-Secrets are referenced by environment variable name and never written here.
+Secrets are referenced by environment variable name and never written here:
+everything in `env_from` counts as a secret and is redacted. Plain values go in
+`env`.
 
 ```toml
 [server]
@@ -67,9 +78,8 @@ token_env = "BRIDGE_TOKEN"
 [[cli]]
 name = "actual"
 command = "actual"
-env_from = [
-  "ACTUAL_SERVER_URL", "ACTUAL_SESSION_TOKEN", "ACTUAL_SYNC_ID", "ACTUAL_DATA_DIR",
-]
+env_from = ["ACTUAL_SESSION_TOKEN", "ACTUAL_SYNC_ID"]
+env = { ACTUAL_SERVER_URL = "https://actual.example:5006", ACTUAL_DATA_DIR = "/cache" }
 timeout_seconds = 25
 max_concurrent = 1
 
@@ -87,62 +97,92 @@ args = [
   { flag = "--data", json = { amount = "{amount}" } },
   "--", "{id}",
 ]
-params.id = { type = "string", pattern = "^[A-Za-z0-9-]+$", description = "Schedule ID from schedules_list" }
+params.id = { type = "string", enum = ["<schedule ID>"], description = "Schedule ID from schedules_list" }
 params.amount = { type = "integer", min = -50000, max = -1, description = "Integer cents, negative for a payment: $84.32 is -8432" }
 ```
 
 Tools are advertised as `<cli>_<tool>`, for example `actual_schedules_list`.
 GlyphStream adds its own `mcp__<server>__` prefix and truncates past 64
-characters, so startup warns about long names.
+characters. Startup refuses names over 64 characters and warns above 40.
+
+The bridge knows nothing about any particular CLI. Everything specific to
+Actual is in this file.
 
 `ACTUAL_SESSION_TOKEN` holds a budget-scoped API key, created in Actual under
 Settings → General → Security → API keys, so the bridge never needs the server
-password.
+password. A key can be limited to budgets, but not to schedules or to reading.
+The one extra permission, global bank sync, should stay off.
 
 `schedule_set_amount` also works for a schedule in "approximately" mode. The
 CLI's `amount` field replaces the number and leaves the matching mode alone.
-Ranged amounts ("between") hold two numbers and are not supported by this tool.
+
+The `enum` lists the schedules the tool may change. Without it, the model could
+set the amount of any schedule, such as the rent. It also keeps the tool away
+from ranged amounts ("between"), which hold two numbers: with CLI 26.12.0,
+setting one number there exits with 0 and leaves a rule that Actual cannot load.
 
 ### Parameters
 
 - Types: `string`, `integer`, `number`, `boolean`.
-- Limits: `enum`, `pattern`, `max_length`, `min`, `max`.
-- A `{name}` placeholder in `args` is a required parameter.
+- Limits: `enum`, `pattern`, `max_length` (1000 by default), `min`, `max`. A
+  pattern has to match the whole value, with or without `^` and `$`.
+- A `{name}` placeholder in `args` is a required parameter. It is either a whole
+  argument or the value in `--flag={name}`. Anything else stops startup.
 - An optional parameter names its flag, and is left out when not supplied:
-  `params.limit = { type = "integer", flag = "--limit" }`.
+  `params.limit = { type = "integer", flag = "--limit" }`. Optional flags go
+  before the first `--`, or at the end if there is none. A boolean gives the bare
+  flag when true and nothing when false.
 - `{ flag, json }` builds a JSON value from typed parameters. It is serialized,
   not assembled from text, so a value can't add extra fields.
 
 ### Argument rules
 
-1. Use `execFile` with an argument array. Never a shell.
+1. Use `spawn` with an argument array. Never a shell. (`execFile` cannot create
+   the process group that a timeout has to end.)
 2. One array element is always exactly one argument, whatever the value holds.
 3. Flags are passed as `--flag=value`, so a value can't be read as another flag.
-4. String values used as bare arguments may not start with `-`. Definitions also
-   put `--` before them where the CLI supports it.
+4. Values used as bare arguments may not start with `-`, negative numbers
+   included. Definitions also put `--` before them where the CLI supports it.
 5. Parameters that aren't in the definition are rejected, not ignored.
 6. There is no free-form `args` parameter.
+7. Values are never converted (`"5"` is not an integer), and text that a process
+   cannot receive unchanged, such as a NUL character, is rejected.
+
+Some CLIs give a meaning to other leading characters, such as `@file`. The
+bridge cannot know that, so use `pattern` or `enum` there.
 
 ## Execution
 
-- **Environment:** only `PATH`, `HOME` and the variables in `env_from`.
+- **Environment:** only `PATH`, `HOME` and the variables in `env` and `env_from`.
 - **Working directory:** a fixed, empty, read-only directory. Some CLIs,
   including Actual's, search it for config files.
 - **Timeout:** 25 s by default, below GlyphStream's 30 s, so the client gets a
-  useful error. The whole process group is killed.
-- **Unknown results:** a write that times out may still have happened. The error
-  says so, and the bridge never retries.
+  useful error. Time spent waiting for a slot counts, so a write never starts
+  after the client gave up. The process group gets `SIGTERM`, and `SIGKILL` two
+  seconds later: killed outright, Actual's CLI leaves a lock behind, and the next
+  call waited 24 s and failed.
+- **Disconnects:** a call that is still waiting is dropped. One that is running
+  is left to finish.
+- **Unknown results:** a write that times out may have happened, or may still
+  take effect later, when a CLI with a local copy next syncs. The error says so,
+  and the bridge never retries.
 - **Concurrency:** one process per CLI by default. Actual's CLI locks its local
   budget directory.
 - **Output:** stdout is returned, with a size cap and a clear truncation note. A
-  non-zero exit returns stderr as an MCP error.
+  non-zero exit returns stderr as an MCP error. Secrets are removed before the
+  cut, and a secret that the cut would split is dropped.
 - **Log:** time, tool, parameters, exit code and duration. Not output.
 
 ## HTTP
 
-- The bridge won't start without a bearer token. Comparison is constant-time.
-- `Origin` is checked, against DNS rebinding.
+- The bridge won't start without a bearer token of at least 32 characters.
+  Comparison is constant-time.
+- Any request with an `Origin` header is refused, against DNS rebinding. Only
+  browsers send it.
 - `GET` returns 405, since there are no server-initiated messages.
+- `/healthz` answers without a token, for the container's health check.
+- The MCP SDK's second version serves clients of the older protocol as well,
+  which GlyphStream still is.
 
 ## Discovery (second milestone)
 
@@ -175,71 +215,33 @@ parallel and cache it by CLI version, or generate it at image build time.
 
 ## Deployment
 
-The published image contains no CLIs. Users extend it:
+The published image contains no CLIs. Users extend it. Installing needs root,
+and the bridge runs without it:
 
 ```dockerfile
 FROM ghcr.io/xiphux/cli-mcp-bridge:1
+USER 0
 RUN npm install -g @actual-app/cli@26.12.0
+USER 1000
 ```
 
-The bridge should reach one destination only: the service its CLI talks to. A
-Docker network with `internal: true` blocks everything outside it, which is
-enough when that service is a container on the same host.
-
-When the service is on another machine, a small forwarder is the only way out:
+`examples/actual` has a complete setup.
 
 ```
-MCP client ──▶ bridge ──▶ forwarder ──▶ Actual server (fixed IP and port)
- [ internal network "bridge" ]  [ network "egress" ]
+GlyphStream ──▶ bridge ──▶ Actual server
+ [ the client's Docker network ]   [ local network ]
 ```
 
-```yaml
-services:
-  actual-bridge:
-    build: .
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    tmpfs: [/tmp]
-    volumes:
-      - ./bridge.toml:/config/bridge.toml:ro
-      - actual-cache:/cache
-    env_file: .env
-    networks: [bridge]
-
-  actual-forwarder:
-    image: alpine/socat   # pin by digest
-    command: TCP-LISTEN:5006,fork,reuseaddr TCP:${ACTUAL_IP}:${ACTUAL_PORT}
-    networks:
-      egress:
-      bridge:
-        aliases: ["${ACTUAL_HOSTNAME}"]
-
-networks:
-  bridge:
-    internal: true
-  egress:
-
-volumes:
-  actual-cache:
-```
-
-- The MCP client's container joins the `bridge` network as well as its own. The
-  bridge joins no other network, since any other would give it a way out.
-- The forwarder passes TCP through, so TLS still ends at Actual. With HTTPS, the
-  alias must be the name on Actual's certificate, and `ACTUAL_SERVER_URL` uses
-  that name with port 5006. The forwarder's target must be an IP address,
-  because that name resolves to the forwarder itself inside Docker.
-- Point it at Actual's own port where possible. Behind a shared reverse proxy,
-  the bridge could also reach the proxy's other sites.
-- Without HTTPS, the API key crosses the local network unencrypted.
-- The bridge runs as an unprivileged user and publishes no port.
+- The bridge joins the Docker network that the MCP client is already on, and
+  publishes no port.
+- The CLI connects to Actual directly. Without HTTPS, the API key crosses the
+  local network unencrypted.
+- The container is read-only except for `/cache` and `/tmp`, has no
+  capabilities, and runs as an unprivileged user.
 - CLIs in one bridge run as the same user, so one could read another's
-  credentials. Run a separate bridge for each sensitive CLI.
+  credentials, and the bridge token. Run a separate bridge for each sensitive
+  CLI.
 - Keep the CLI version in step with the Actual server.
-
-This network layout is untested. Milestone 1 must confirm that the bridge
-reaches Actual and nothing else.
 
 ## Connecting GlyphStream
 
@@ -279,8 +281,7 @@ The prompt should tell it to:
 ## Milestones
 
 1. **Hand-written tools.** Config, argument rules, execution, HTTP, image, and
-   the two Actual tools. Done when a real bill updates a schedule on approval, and
-   the network isolation has been tested.
+   the two Actual tools. Done when a real bill updates a schedule on approval.
 2. **Discovery** for Commander CLIs, with `print-config`.
 3. **More CLIs**, as needed: other help formats and example configs.
 
@@ -291,6 +292,5 @@ above, timeouts, and secret redaction.
 ## Open questions
 
 1. How long does a real `schedules list` take against the server? The target is
-   under 2 s.
-2. Which permissions does Actual offer on an API key? Use the narrowest set that
-   can list and update schedules.
+   under 2 s. Against a small test budget on the same machine it took 0.35 s, and
+   an update 0.4 s.

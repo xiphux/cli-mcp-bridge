@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  // Run by path, so nothing imports them: the Dockerfile starts the first two,
+  // and the tests start the last one as a program.
+  "entry": ["src/main.ts", "src/healthcheck.ts", "tests/fixtures/fake-cli.ts"]
+}
