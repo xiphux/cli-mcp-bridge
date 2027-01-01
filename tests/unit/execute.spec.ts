@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { execute } from '../../src/execute.ts';
 import {
@@ -30,8 +30,20 @@ function run(mode: string, { args = [] as string[], env = {} } = {}) {
 
 /** A process that ended but was not yet reaped counts as ended. */
 function isRunning(pid: string): boolean {
-  const stat = `/proc/${pid}/stat`;
-  return existsSync(stat) && !/\) Z /.test(readFileSync(stat, 'utf8'));
+  try {
+    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+/** A signal takes effect shortly after it is sent, not at once. */
+async function hasEnded(pid: string): Promise<boolean> {
+  const end = Date.now() + 2000;
+  while (isRunning(pid) && Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return !isRunning(pid);
 }
 
 test('arguments, directory and environment arrive as given', async () => {
@@ -95,7 +107,7 @@ describe('ending a process', () => {
     assert.equal(isRunning(child), true);
     abort.abort();
     await outcome;
-    assert.equal(isRunning(child), false);
+    assert.equal(await hasEnded(child), true);
   });
 
   test('a child left behind is ended and does not hold up the result', async () => {
@@ -104,6 +116,6 @@ describe('ending a process', () => {
     assert.equal(stdout.text, 'done\n');
     assert.equal(exitCode, 0);
     assert.equal(terminated, false);
-    assert.equal(isRunning(await contentOf(file)), false);
+    assert.equal(await hasEnded(await contentOf(file)), true);
   });
 });
