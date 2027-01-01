@@ -1,0 +1,28 @@
+{
+  // The shared preset has the cooldowns, the auto-merge policy and the
+  // timetable. This file holds only what differs here.
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['github>xiphux/renovate-config:default.json5'],
+
+  commitMessagePrefix: 'deps:',
+
+  packageRules: [
+    {
+      matchManagers: ['npm'],
+      matchDepTypes: ['devDependencies'],
+      commitMessagePrefix: 'deps(dev):',
+    },
+    {
+      // A tag that is pushed again cannot change what a release is built from.
+      matchManagers: ['dockerfile'],
+      pinDigests: true,
+    },
+    {
+      // The preset takes a tag such as `26-alpine` for a prerelease and would
+      // hold these back. CI starts the image, so it can judge them.
+      matchManagers: ['dockerfile'],
+      matchUpdateTypes: ['digest'],
+      automerge: true,
+    },
+  ],
+}

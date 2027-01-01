@@ -1,0 +1,24 @@
+# Deletes old commit images from GitHub's container registry. It keeps every
+# release, `latest` and `main`, and the 20 newest commit images.
+name: GHCR cleanup
+
+on:
+  schedule:
+    - cron: "41 4 * * 0" # Sundays
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only log what would be deleted
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  cleanup:
+    permissions:
+      packages: write
+    uses: xiphux/workflows/.github/workflows/ghcr-cleanup.yml@809133e04171a678ec34f816185e8a168295d588 # v1.6.0
+    with:
+      package: cli-mcp-bridge
+      dry-run: ${{ inputs.dry-run || false }}

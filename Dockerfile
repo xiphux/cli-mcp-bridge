@@ -1,7 +1,9 @@
 # The bridge without any CLI. Extend it with the ones you need: see
 # examples/actual/Dockerfile.
 
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS dependencies
+# On the machine's own architecture, whatever the image is for: the packages are
+# plain JavaScript, and Node is unreliable under emulation.
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS dependencies
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # The pnpm version comes from packageManager. --ignore-scripts because the only
@@ -11,7 +13,7 @@ RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
  && pnpm install --frozen-lockfile --prod --ignore-scripts
 
 # npm stays, since most images built on this one install a CLI with it.
-FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 RUN apk upgrade --no-cache \
  && install -d -o 1000 -g 1000 /cache
 WORKDIR /app

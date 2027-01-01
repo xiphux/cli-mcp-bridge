@@ -1,0 +1,15 @@
+# Every exception is a finding that was read and judged. Add one only with its
+# reason.
+rules:
+  # Suggests `$/` over `./` for the call to ci.yml. `./` is known to take the
+  # workflow from the commit that is being published, which is the point of the
+  # call.
+  self-repository:
+    ignore:
+      - docker.yml
+
+  # `workflow_run` is dangerous when it uses code or artifacts from the run
+  # before it. This one checks out only the default branch.
+  dangerous-triggers:
+    ignore:
+      - release-due.yml

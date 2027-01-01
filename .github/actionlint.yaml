@@ -1,0 +1,6 @@
+self-hosted-runner:
+  # Hosted by GitHub, but newer than the list built into actionlint
+  # (rhysd/actionlint#682). Remove them once a release knows them.
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

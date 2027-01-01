@@ -1,0 +1,213 @@
+# Publishes the image to GitHub's container registry, for amd64 and arm64.
+#
+#   push to main   -> main, sha-<commit>
+#   tag vX.Y.Z     -> X.Y.Z, X.Y, X, latest, and a GitHub release
+#
+# The image is pushed without a tag, tried on both architectures, and only then
+# tagged. Nobody can pull one by name that was never started.
+#
+# GitHub keeps only the newest waiting run, so of several quick pushes to main,
+# the ones in the middle may get no image.
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  ci:
+    name: CI
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build
+    needs: ci
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to compare a tag with main
+          persist-credentials: false
+
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: The tag names this version and has release notes
+        if: github.ref_type == 'tag'
+        uses: xiphux/workflows/changelog@809133e04171a678ec34f816185e8a168295d588 # v1.6.0
+        with:
+          tag: ${{ github.ref_name }}
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+
+      # Without a layer cache, which could hold back Alpine's security fixes.
+      - name: Build and push, without a tag
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          no-cache: true
+
+  # Apart from the jobs that can publish, since it installs development
+  # dependencies.
+  try:
+    name: Try on ${{ matrix.runner }}
+    needs: build
+    strategy:
+      matrix:
+        runner:
+          # renovate: github-runner
+          - ubuntu-26.04
+          # renovate: github-runner
+          - ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Call a tool through the pushed image
+        env:
+          E2E_IMAGE: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
+        run: pnpm test:e2e
+
+  tag:
+    name: Tag
+    needs: [build, try]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Running an old run again must not move `main` or `latest` back.
+      - name: Is this still the newest commit or version?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            this=$GITHUB_REF_NAME
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
+              --paginate --jq '.[].ref | ltrimstr("refs/tags/")' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          else
+            this=$GITHUB_SHA
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          fi
+          echo "This is $this, and the newest is ${newest:?}"
+          [[ $this == "$newest" ]] && result=true || result=false
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=${{ github.ref_type == 'tag' && steps.newest.outputs.result == 'true' }}
+          # A release is a build of its own, so it leaves the commit's tag alone.
+          tags: |
+            type=ref,event=branch,enable=${{ steps.newest.outputs.result == 'true' }}
+            type=sha,prefix=sha-,format=short,enable=${{ github.ref_type == 'branch' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.newest.outputs.result == 'true' }}
+            type=semver,pattern={{major}},enable=${{ steps.newest.outputs.result == 'true' }}
+
+      - name: Tag the image that was tried
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do
+            args+=(--tag "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$IMAGE@${DIGEST:?}"
+
+  # Last, so that a release never names an image that is not there.
+  release:
+    name: GitHub release
+    if: github.ref_type == 'tag'
+    needs: tag
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: changelog
+        uses: xiphux/workflows/changelog@809133e04171a678ec34f816185e8a168295d588 # v1.6.0
+        with:
+          tag: ${{ github.ref_name }}
+          image: ${{ env.IMAGE }}
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NOTES: ${{ steps.changelog.outputs.notes }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "${NOTES:?}"

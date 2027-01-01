@@ -1,0 +1,25 @@
+# Keeps one "Release due" issue open while the last release lacks something
+# worth shipping. Nothing else says so, since Renovate's merges reach `latest`
+# only in a release. Does nothing before the first one.
+name: Release due
+
+on:
+  schedule:
+    - cron: "52 14 * * 1" # Mondays, after Renovate's lock file maintenance
+  workflow_run: # closes the issue once a release is published
+    workflows: [Docker]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release-due:
+    # That workflow also runs for pushes to main.
+    if: github.event_name != 'workflow_run' || startsWith(github.event.workflow_run.head_branch, 'v')
+    permissions:
+      contents: read
+      issues: write
+    uses: xiphux/workflows/.github/workflows/release-due.yml@809133e04171a678ec34f816185e8a168295d588 # v1.6.0
+    with:
+      kind: image
