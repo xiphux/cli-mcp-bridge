@@ -87,18 +87,26 @@ A placeholder anywhere else, such as `"prefix-{name}"`, stops startup.
 
 | Key | For | Meaning |
 | --- | --- | --- |
-| `type` | all | `string`, `integer`, `number` or `boolean`. Required |
+| `type` | all | `string`, `integer`, `number`, `decimal` or `boolean`. Required |
 | `description` | all | Shown to the model. Say what the unit is |
 | `flag` | all | Makes the parameter optional, and passes it as `--flag=value`. It is then not used in `args` |
-| `enum` | all but `boolean` | The only values allowed |
+| `enum` | `string`, `integer`, `number` | The only values allowed |
 | `pattern` | `string` | A regular expression that has to match the whole value |
 | `max_length` | `string` | In characters. `1000` by default |
-| `min`, `max` | `integer`, `number` | The range, both ends included |
+| `min`, `max` | `integer`, `number`, `decimal` | The range, both ends included |
+| `decimals` | `decimal` | How many digits follow the point. Required |
+| `negate` | `decimal` | Changes the sign of what the CLI gets. `false` by default |
 
 An optional boolean passes the bare flag for `true` and nothing for `false`.
 Optional flags go before the first `--` in `args`, or at the end if there is none.
 
-Values are never converted: `"5"` is not an integer. Parameters that are not
+**Use `decimal` for money** when the CLI wants cents. Models slip when they
+convert, and `-4400` for 440.00 is easy to miss when approving. With
+`{ type = "decimal", decimals = 2, negate = true, min = 1, max = 500 }` the model
+sends `"440.00"` as text, and the CLI gets `-44000`. `min` and `max` apply to what
+the model sends. An amount without its two decimals, such as `"44000"`, is refused.
+
+Other values are never converted: `"5"` is not an integer. Parameters that are not
 defined are refused.
 
 ## Writing a safe tool
@@ -110,7 +118,7 @@ any value your definition allows, and define only what you could live with.
    read or delete depending on a parameter cannot be allowed safely.
 2. **List what may be touched.** If a tool should only change certain items, put
    their IDs in `enum`. That holds whatever the model was told.
-3. **Limit numbers** with `min` and `max`.
+3. **Limit numbers** with `min` and `max`, and take money as a `decimal`.
 4. **Put `"--"` before a bare `"{name}"`** if the CLI supports it, and prefer
    `"--flag={name}"` where there is a choice.
 5. **Know what the CLI does with special values.** Some read a file when a value

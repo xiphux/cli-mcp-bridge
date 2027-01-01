@@ -1,7 +1,7 @@
 # cli-mcp-bridge: design
 
-Status: milestone 1 is built, but not yet tried with a real bill. Milestones 2
-and 3 are not started.
+Status: milestone 1 is built and has updated a real schedule, but not yet from a
+real bill. Milestones 2 and 3 are not started.
 
 ## Purpose
 
@@ -85,7 +85,7 @@ max_concurrent = 1
 
 [[cli.tool]]
 name = "schedules_list"
-description = "List recurring schedules with their IDs, amounts and next dates. Amounts are integer cents; payments are negative."
+description = "List recurring schedules with their IDs, amounts and next dates. Amounts are integer cents, and payments are negative: -8432 is a payment of 84.32."
 args = ["schedules", "list"]
 read_only = true
 
@@ -98,7 +98,7 @@ args = [
   "--", "{id}",
 ]
 params.id = { type = "string", enum = ["<schedule ID>"], description = "Schedule ID from schedules_list" }
-params.amount = { type = "integer", min = -50000, max = -1, description = "Integer cents, negative for a payment: $84.32 is -8432" }
+params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "What is paid, as on the bill." }
 ```
 
 Tools are advertised as `<cli>_<tool>`, for example `actual_schedules_list`.
@@ -123,7 +123,12 @@ setting one number there exits with 0 and leaves a rule that Actual cannot load.
 
 ### Parameters
 
-- Types: `string`, `integer`, `number`, `boolean`.
+- Types: `string`, `integer`, `number`, `decimal`, `boolean`.
+- A `decimal` is text such as `"84.32"`, which the bridge turns into a whole
+  number of smaller units, `-8432` with `negate`. In the first real test, a model
+  asked for $440.00 sent `-4400` cents. That is hard to notice when approving, and
+  limits do not catch it. The digits after the point are required, so an amount
+  in cents is refused.
 - Limits: `enum`, `pattern`, `max_length` (1000 by default), `min`, `max`. A
   pattern has to match the whole value, with or without `^` and `$`.
 - A `{name}` placeholder in `args` is a required parameter. It is either a whole
@@ -145,8 +150,9 @@ setting one number there exits with 0 and leaves a rule that Actual cannot load.
    included. Definitions also put `--` before them where the CLI supports it.
 5. Parameters that aren't in the definition are rejected, not ignored.
 6. There is no free-form `args` parameter.
-7. Values are never converted (`"5"` is not an integer), and text that a process
-   cannot receive unchanged, such as a NUL character, is rejected.
+7. Except for `decimal`, values are never converted (`"5"` is not an integer).
+   Text that a process cannot receive unchanged, such as a NUL character, is
+   rejected.
 
 Some CLIs give a meaning to other leading characters, such as `@file`. The
 bridge cannot know that, so use `pattern` or `enum` there.

@@ -13,6 +13,13 @@ const integer = (limits: object = {}): ParamDefinition => ({
   ...limits,
 });
 
+const money = (limits: object = {}): ParamDefinition => ({
+  type: 'decimal',
+  decimals: 2,
+  negate: true,
+  ...limits,
+});
+
 function build(
   args: ArgDefinition[],
   params: Record<string, ParamDefinition>,
@@ -205,6 +212,85 @@ describe('limits', () => {
   });
 });
 
+describe('a decimal', () => {
+  const args = [{ flag: '--data', json: { amount: '{v}' } }];
+  const sent = (value: unknown, limits?: object) =>
+    build(args, { v: money(limits) }, { v: value })[0];
+
+  for (const [value, units] of [
+    ['440.00', -44000],
+    ['0.07', -7],
+    ['1.10', -110],
+    ['-5.00', 500],
+    ['0.00', 0],
+    ['-0.00', 0],
+    ['90071992547409.91', -Number.MAX_SAFE_INTEGER],
+  ] as const) {
+    test(`${value} becomes ${units}`, () => {
+      assert.equal(sent(value), `--data={"amount":${units}}`);
+    });
+  }
+
+  test('keeps its sign unless it is negated', () => {
+    assert.equal(sent('4.50', { negate: false }), '--data={"amount":450}');
+  });
+
+  for (const value of [
+    440,
+    -44000,
+    '44000',
+    '440',
+    '440.0',
+    '440.000',
+    '.50',
+    '007.00',
+    '+1.00',
+    '1,000.00',
+    '$1.00',
+    '1e2.00',
+    ' 1.00',
+    '1.00\n',
+    '٤.٠٠',
+    '',
+    null,
+  ]) {
+    test(`refuses ${JSON.stringify(value)}`, () => {
+      refuses({ v: money() }, { v: value }, /exactly 2 decimals/, args);
+    });
+  }
+
+  test('refuses what a number cannot hold exactly', () => {
+    const value = '90071992547409.92';
+    refuses({ v: money() }, { v: value }, /too large/, args);
+  });
+
+  test('has limits in the units of the model', () => {
+    const limits = { min: 1.15, max: 300 };
+    assert.equal(sent('1.15', limits), '--data={"amount":-115}');
+    assert.equal(sent('300.00', limits), '--data={"amount":-30000}');
+    const params = { v: money(limits) };
+    refuses(params, { v: '1.14' }, /at least 1\.15/, args);
+    refuses(params, { v: '300.01' }, /at most 300\.00/, args);
+    refuses(params, { v: '-5.00' }, /at least 1\.15/, args);
+  });
+
+  test('is refused bare when the CLI would read it as a flag', () => {
+    refuses({ v: money() }, { v: '5.00' }, /must not start with "-"/);
+  });
+
+  test('tells the client its format and limits', () => {
+    const { inputSchema } = compileArguments(['--v={v}'], {
+      v: money({ min: 1, max: 300, description: 'In dollars.' }),
+    });
+    assert.deepEqual(inputSchema.properties.v, {
+      type: 'string',
+      description:
+        'In dollars. Text with exactly 2 decimals, such as "12.00", at least 1.00, at most 300.00.',
+      pattern: '^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$',
+    });
+  });
+});
+
 describe('optional parameters', () => {
   const params: Record<string, ParamDefinition> = {
     limit: integer({ flag: '--limit' }),
@@ -318,6 +404,24 @@ describe('definitions that weaken the rules are refused', () => {
       ['{n}'],
       { n: integer({ min: 2, max: 1 }) },
       /min is above max/,
+    ],
+    [
+      'empty range of decimals',
+      ['{n}'],
+      { n: money({ min: 2, max: 1 }) },
+      /min is above max/,
+    ],
+    [
+      'limit with too many decimals',
+      ['{n}'],
+      { n: money({ max: 1.005 }) },
+      /does not fit 2 decimals/,
+    ],
+    [
+      'limit beyond what is exact',
+      ['{n}'],
+      { n: money({ max: 1e20 }) },
+      /does not fit 2 decimals/,
     ],
     [
       'enum outside its limits',

@@ -41,6 +41,17 @@ const paramSchema = z.discriminatedUnion('type', [
     max: z.number().optional(),
   }),
   z.strictObject({
+    type: z.literal('decimal'),
+    description: description.optional(),
+    flag: flag.optional(),
+    /** The CLI gets the value in units this many places smaller. */
+    decimals: z.int().min(1).max(8),
+    negate: z.boolean().default(false),
+    // In the units and with the sign that the model uses.
+    min: z.number().optional(),
+    max: z.number().optional(),
+  }),
+  z.strictObject({
     type: z.literal('boolean'),
     description: description.optional(),
     flag: flag.optional(),

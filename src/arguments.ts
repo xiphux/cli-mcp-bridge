@@ -146,7 +146,48 @@ function checkInput(
   return values;
 }
 
-/** Values are never converted: "5" is not an integer and null is not absent. */
+type DecimalDefinition = Extract<ParamDefinition, { type: 'decimal' }>;
+
+/**
+ * Turns "84.32" into 8432, or -8432 if negated. The digits after the point must
+ * all be there, so that nobody can mistake the unit: 8432 cents is refused, and
+ * not taken for 8432.00.
+ */
+function parseDecimal(
+  name: string,
+  param: DecimalDefinition,
+  value: unknown,
+): number {
+  const { decimals, negate } = param;
+  const fail = (why: string) => new ArgumentError(`${name} ${why}`);
+  if (typeof value !== 'string' || !decimalPattern(decimals).test(value)) {
+    throw fail(
+      `must be text with exactly ${decimals} decimals, such as "${(12).toFixed(decimals)}"`,
+    );
+  }
+  const units = Number(value.replace('.', ''));
+  if (!Number.isSafeInteger(units)) throw fail('is too large');
+  if (param.min !== undefined && units < toUnits(param.min, decimals)) {
+    throw fail(`must be at least ${param.min.toFixed(decimals)}`);
+  }
+  if (param.max !== undefined && units > toUnits(param.max, decimals)) {
+    throw fail(`must be at most ${param.max.toFixed(decimals)}`);
+  }
+  return negate ? -units : units;
+}
+
+function decimalPattern(decimals: number): RegExp {
+  return new RegExp(`^-?(?:0|[1-9][0-9]*)\\.[0-9]{${decimals}}$`);
+}
+
+function toUnits(limit: number, decimals: number): number {
+  return Number(limit.toFixed(decimals).replace('.', ''));
+}
+
+/**
+ * Apart from decimals, values are never converted: "5" is not an integer and
+ * null is not absent.
+ */
 function checkValue(
   name: string,
   param: ParamDefinition,
@@ -157,6 +198,8 @@ function checkValue(
     case 'boolean':
       if (typeof value !== 'boolean') throw fail('must be a boolean');
       return value;
+    case 'decimal':
+      return parseDecimal(name, param, value);
     case 'integer':
     case 'number':
       if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -264,12 +307,25 @@ function checkLimits(name: string, param: ParamDefinition): void {
       throw new Error(`param "${name}": the pattern is not a valid expression`);
     }
   }
-  if (param.type === 'integer' || param.type === 'number') {
+  if (param.type === 'decimal') {
+    for (const limit of [param.min, param.max]) {
+      if (limit === undefined) continue;
+      if (
+        Number(limit.toFixed(param.decimals)) !== limit ||
+        !Number.isSafeInteger(toUnits(limit, param.decimals))
+      ) {
+        throw new Error(
+          `param "${name}": the limit ${limit} does not fit ${param.decimals} decimals`,
+        );
+      }
+    }
+  }
+  if (param.type !== 'string' && param.type !== 'boolean') {
     const { min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY } =
       param;
     if (min > max) throw new Error(`param "${name}": min is above max`);
   }
-  if (param.type === 'boolean') return;
+  if (param.type === 'boolean' || param.type === 'decimal') return;
   for (const value of param.enum ?? []) {
     try {
       checkValue(name, param, value);
@@ -294,7 +350,26 @@ function checkFlagsAreUnique(
   if (twice) throw new Error(`${twice} is given twice`);
 }
 
+/** A schema cannot limit a number that is sent as text, so the words do it. */
+function describeDecimal(param: DecimalDefinition): PropertySchema {
+  const { decimals, min, max } = param;
+  const example = (12).toFixed(decimals);
+  const rules = [
+    `Text with exactly ${decimals} decimals, such as "${example}"`,
+  ];
+  if (min !== undefined) rules.push(`at least ${min.toFixed(decimals)}`);
+  if (max !== undefined) rules.push(`at most ${max.toFixed(decimals)}`);
+  return {
+    type: 'string',
+    description: [param.description, `${rules.join(', ')}.`]
+      .filter(Boolean)
+      .join(' '),
+    pattern: decimalPattern(decimals).source,
+  };
+}
+
 function describe(param: ParamDefinition): PropertySchema {
+  if (param.type === 'decimal') return describeDecimal(param);
   const schema: PropertySchema = { type: param.type };
   if (param.description) schema.description = param.description;
   if (param.type === 'boolean') return schema;

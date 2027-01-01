@@ -112,7 +112,7 @@ test('the Actual example gives the documented commands', () => {
   ]);
   const set = tools.get('actual_schedule_set_amount')?.arguments;
   const id = '00000000-0000-4000-8000-000000000001';
-  assert.deepEqual(set?.build({ id, amount: -8432 }), [
+  assert.deepEqual(set?.build({ id, amount: '84.32' }), [
     'schedules',
     'update',
     '--data={"amount":-8432}',
@@ -120,12 +120,13 @@ test('the Actual example gives the documented commands', () => {
     id,
   ]);
   for (const input of [
-    { id: '00000000-0000-4000-8000-000000000002', amount: -8432 },
-    { id, amount: 8432 },
-    { id, amount: 0 },
-    { id, amount: -50001 },
-    { id, amount: -84.32 },
-    { id, amount: -8432, amountOp: 'is' },
+    { id: '00000000-0000-4000-8000-000000000002', amount: '84.32' },
+    { id, amount: -8432 },
+    { id, amount: '8432' },
+    { id, amount: '-84.32' },
+    { id, amount: '0.00' },
+    { id, amount: '500.01' },
+    { id, amount: '84.32', amountOp: 'is' },
   ]) {
     assert.throws(() => set?.build(input));
   }

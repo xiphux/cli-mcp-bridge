@@ -15,7 +15,7 @@ env = { ACTUAL_SERVER_URL = "https://actual.example:5006", ACTUAL_DATA_DIR = "/c
 
 [[cli.tool]]
 name = "schedules_list"
-description = "List recurring schedules with their IDs, amounts and next dates. Amounts are integer cents; payments are negative."
+description = "List recurring schedules with their IDs, amounts and next dates. Amounts are integer cents, and payments are negative: -8432 is a payment of 84.32."
 args = ["schedules", "list"]
 read_only = true
 
@@ -32,4 +32,6 @@ args = [
 # List only schedules that hold a single amount. Setting an amount on one that
 # holds a range ("between") corrupts it, and the CLI reports success.
 params.id = { type = "string", enum = ["00000000-0000-4000-8000-000000000001"], description = "Schedule ID from schedules_list" }
-params.amount = { type = "integer", min = -50000, max = -1, description = "Integer cents, negative for a payment: $84.32 is -8432" }
+# The model sends "84.32", which is easy to compare with a bill when approving.
+# Actual gets -8432: cents, and negative for a payment.
+params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "What is paid, as on the bill." }
