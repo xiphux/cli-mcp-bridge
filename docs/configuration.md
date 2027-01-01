@@ -105,6 +105,8 @@ convert, and `-4400` for 440.00 is easy to miss when approving. With
 `{ type = "decimal", decimals = 2, negate = true, min = 1, max = 500 }` the model
 sends `"440.00"` as text, and the CLI gets `-44000`. `min` and `max` apply to what
 the model sends. An amount without its two decimals, such as `"44000"`, is refused.
+Say in the description that the value is converted, above all if another tool shows
+the CLI's own format: a model copies what it has seen.
 
 Other values are never converted: `"5"` is not an integer. Parameters that are not
 defined are refused.

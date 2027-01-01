@@ -91,14 +91,14 @@ read_only = true
 
 [[cli.tool]]
 name = "schedule_set_amount"
-description = "Set the amount of one recurring schedule. Changes nothing else about it."
+description = "Set the amount of one recurring payment. Changes nothing else about it. Send the amount as on the bill, such as 84.32: it is stored as a payment, which schedules_list shows as -8432."
 args = [
   "schedules", "update",
   { flag = "--data", json = { amount = "{amount}" } },
   "--", "{id}",
 ]
 params.id = { type = "string", enum = ["<schedule ID>"], description = "Schedule ID from schedules_list" }
-params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "What is paid, as on the bill." }
+params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "The amount on the bill, positive and not in cents. It is converted for you." }
 ```
 
 Tools are advertised as `<cli>_<tool>`, for example `actual_schedules_list`.

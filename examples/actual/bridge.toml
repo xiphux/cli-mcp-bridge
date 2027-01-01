@@ -21,7 +21,7 @@ read_only = true
 
 [[cli.tool]]
 name = "schedule_set_amount"
-description = "Set the amount of one recurring schedule. Changes nothing else about it."
+description = "Set the amount of one recurring payment. Changes nothing else about it. Send the amount as on the bill, such as 84.32: it is stored as a payment, which schedules_list shows as -8432."
 args = [
   "schedules",
   "update",
@@ -34,4 +34,4 @@ args = [
 params.id = { type = "string", enum = ["00000000-0000-4000-8000-000000000001"], description = "Schedule ID from schedules_list" }
 # The model sends "84.32", which is easy to compare with a bill when approving.
 # Actual gets -8432: cents, and negative for a payment.
-params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "What is paid, as on the bill." }
+params.amount = { type = "decimal", decimals = 2, negate = true, min = 1, max = 500, description = "The amount on the bill, positive and not in cents. It is converted for you." }
