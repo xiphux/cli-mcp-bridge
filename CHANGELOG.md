@@ -4,6 +4,8 @@ What changed for the people who run this, newest first.
 
 ## Unreleased
 
+## v0.1.0
+
 ### Added
 
 - Command-line tools as MCP tools over Streamable HTTP, each defined in one TOML

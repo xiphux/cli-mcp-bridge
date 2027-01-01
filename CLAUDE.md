@@ -68,9 +68,3 @@ Run them one at a time.
   Renovate does not look at examples. Push to `main`, which the owner may do past
   its protection, wait for it to pass, then push the tag `vX.Y.Z`.
 - To roll back, release a new patch version. Never move a tag.
-
-## Setup still to do
-
-- Connect Renovate to the repository
-- At the first release: take `main` and "no release yet" out of the README,
-  `docs/deployment.md` and `docs/design.md`

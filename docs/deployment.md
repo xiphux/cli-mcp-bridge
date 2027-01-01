@@ -7,7 +7,7 @@ arm64. It holds no CLIs, so you build a small image of your own on top of it.
 
 | Tag | What it is |
 | --- | --- |
-| `1.2.3`, `1.2`, `1`, `latest` | Releases. There are none yet |
+| `1.2.3`, `1.2`, `1`, `latest` | Releases |
 | `main` | The newest commit. Moves with every change |
 | `sha-<commit>` | One commit. Only the newest 20 are kept |
 
@@ -22,7 +22,7 @@ Copy the directory and change it, or start from these steps.
 run as root. Pin both versions:
 
 ```dockerfile
-FROM ghcr.io/xiphux/cli-mcp-bridge:main
+FROM ghcr.io/xiphux/cli-mcp-bridge:<version>
 USER 0
 RUN npm install -g some-cli@1.2.3
 USER 1000

@@ -51,8 +51,6 @@ yours. [examples/actual](examples/actual) is a complete setup for Actual Budget:
 4. Point your client at `http://actual-bridge:8080/mcp`, with the token from
    `.env`.
 
-There is no release yet, so the example follows `main`.
-
 ## Security
 
 The callers are language models that read untrusted text, so the bridge expects

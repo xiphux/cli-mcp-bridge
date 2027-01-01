@@ -225,7 +225,7 @@ The published image contains no CLIs. Users extend it. Installing needs root,
 and the bridge runs without it:
 
 ```dockerfile
-FROM ghcr.io/xiphux/cli-mcp-bridge:main
+FROM ghcr.io/xiphux/cli-mcp-bridge:<version>
 USER 0
 RUN npm install -g @actual-app/cli@26.12.0
 USER 1000
