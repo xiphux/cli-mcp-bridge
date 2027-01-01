@@ -18,10 +18,12 @@
       pinDigests: true,
     },
     {
-      // The preset takes a tag such as `26-alpine` for a prerelease and would
-      // hold these back. CI starts the image, so it can judge them.
+      // A rebuilt image, which is how Node and Alpine fixes arrive. The preset
+      // merges only minors and patches by itself. CI starts the image, so it
+      // can judge these too. The wait is the one that patches get.
       matchManagers: ['dockerfile'],
       matchUpdateTypes: ['digest'],
+      minimumReleaseAge: '3 days',
       automerge: true,
     },
   ],
