@@ -13,7 +13,9 @@ design in the same commit and say why.
 
 - `pnpm lint` checks, `pnpm format` writes, with safe lint fixes
 - `pnpm type-check`, `pnpm test:unit`, `pnpm knip`
-- `pnpm test:e2e` builds the image and runs it, and needs Docker
+- `pnpm test:coverage` is what CI runs: the unit tests, with a floor
+- `pnpm test:e2e` builds the image and runs it, and needs Docker. `E2E_IMAGE`
+  names an existing image to run instead.
 - One test file: `node --test tests/unit/NAME.spec.ts`
 
 Run them one at a time.
@@ -47,24 +49,31 @@ Run them one at a time.
 - `node --test` rather than Vitest: the suite is small and needs no DOM.
 - Commits need gitleaks installed. The hook refuses them without it.
 
+## CI and releases
+
+- `ci.yml` has one job, `checks`. `docker.yml` calls it, then builds, tries and
+  tags the image, for pushes to `main` and for version tags.
+- An image is pushed without a tag, called on both architectures, and tagged only
+  then. The jobs that can publish install no dependencies.
+- The checks take a few minutes, so there is no cache and nothing that skips
+  tests which already passed.
+- Coverage has a floor in `test:coverage`. Raise it as coverage grows.
+- `CHANGELOG.md` is edited in the commit that makes the change, under
+  `## Unreleased`. What earns a line is what someone who runs the bridge would
+  notice: configuration, behavior, the image, security. Not refactors, tests, CI
+  or fixes to something never released. Dependency updates get one line at
+  release.
+- To release, set the version in `package.json`, give its changes a `## vX.Y.Z`
+  section and point `examples/actual/Dockerfile` at the version, in one commit.
+  Renovate does not look at examples. Push to `main`, which the owner may do past
+  its protection, wait for it to pass, then push the tag `vX.Y.Z`.
+- To roll back, release a new patch version. Never move a tag.
+
 ## Setup still to do
 
-Stages from the project conventions. Remove each line when it is done.
-
-First push:
-
-- CI with one `checks` job: dependency audit, gitleaks, actionlint, zizmor,
-  hadolint, then lint, types, tests and knip
-- Coverage floor in CI
-- Renovate, extending the shared preset, with digest pins for the base images
-- GitHub settings: merge commits only, automerge, protected default branch,
-  read-only workflow token, secret scanning and push protection
-
-First release:
-
-- `CHANGELOG.md`, its check in CI, and the rule here for what earns a line
-- Release workflow: version tags only, full CI first, and the publishing job
-  cannot write to the repository
-- CI starts the image and calls a tool through it, before and after publishing
-- Grype scan and the `release-due` workflow
-- Release tags that cannot be moved or deleted
+- GitHub settings: merge commits only, automerge, protected `main` that requires
+  `checks`, read-only workflow token, Dependabot alerts, secret scanning, push
+  protection, and release tags that cannot be moved or deleted
+- Make the package public on GitHub after the first image is published
+- At the first release: take `main` and "no release yet" out of the README,
+  `docs/deployment.md` and `docs/design.md`

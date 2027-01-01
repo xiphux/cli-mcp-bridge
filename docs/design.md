@@ -219,7 +219,7 @@ The published image contains no CLIs. Users extend it. Installing needs root,
 and the bridge runs without it:
 
 ```dockerfile
-FROM ghcr.io/xiphux/cli-mcp-bridge:1
+FROM ghcr.io/xiphux/cli-mcp-bridge:main
 USER 0
 RUN npm install -g @actual-app/cli@26.12.0
 USER 1000
@@ -293,4 +293,5 @@ above, timeouts, and secret redaction.
 
 1. How long does a real `schedules list` take against the server? The target is
    under 2 s. Against a small test budget on the same machine it took 0.35 s, and
-   an update 0.4 s.
+   an update 0.4 s. Against a real server, the first call took 1.6 s and the next
+   0.4 s.
